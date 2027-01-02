@@ -56,6 +56,7 @@ def listen():
 
 print("Booting")
 messages = [{"role": "system", "content": SYSTEM}]     # who Jarvis is
+
 while True:
     # Get the next 80 ms of sound (1280 / 16000 = 0.08 seconds).
     audio, _ = mic.read(1280)
