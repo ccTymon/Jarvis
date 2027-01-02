@@ -1,7 +1,13 @@
 import ollama                            # https://github.com/ollama/ollama-python
-import numpy as np                       # https://numpy.org/doc/
 import requests                          # https://requests.readthedocs.io    # requests.get(URL, params={...}).json()
 import feedparser
+
+import json
+from datetime import date
+from pathlib import Path
+
+MEMORY_DIR = Path(__file__).parent / "memory"
+MEMORY_DIR.mkdir(exist_ok=True)
 
 WORLD_FEEDS = {
     "BBC": "https://feeds.bbci.co.uk/news/world/rss.xml",
@@ -10,7 +16,28 @@ WORLD_FEEDS = {
     "Wall Street Journal": "https://feeds.content.dowjones.io/public/rss/RSSWorldNews",
 }
 
+TECH_FEEDS = {
+    "TechCrunch": "https://techcrunch.com/feed/",
+    "ScienceDaily": "https://www.sciencedaily.com/rss/top/technology.xml",
+    "IEEE Spectrum": "https://spectrum.ieee.org/feeds/feed.rss",
+    "SCMP Tech": "https://www.scmp.com/rss/36/feed",
+}
+
+
 # tools to fetch information =========================================================================================================
+
+def load_memory(user_id) -> dict:
+    file = MEMORY_DIR / f"{user_id}.json"
+    if not file.exists():
+        return {"facts": {}, "tasks": []}
+    return json.loads(file.read_text())
+
+def save_memory(user_id, memory: dict):
+    file = MEMORY_DIR / f"{user_id}.json"
+    tmp = file.with_suffix(".tmp")
+    tmp.write_text(json.dumps(memory, indent=2), encoding="utf-8")
+    tmp.replace(file)
+
 def get_weather(location: str = "Toronto") -> str:
     """Get the current weather and forecast of today. Only use when the user asks about weather.
 
@@ -39,11 +66,19 @@ def get_weather(location: str = "Toronto") -> str:
             f"{today['precipitation_probability_max'][0]}% chance of rain or snow.")
 
 
-def get_news(topic: str = "top stories") -> str:
+def get_news(topic: str = "top") -> str:
     """Get today's news headlines from several outlets, only use when user asks about news. Pick around 3-5 headlines
-    from outlets, and summarize them in one or two sentences to present a clear image of the news. """
+    from outlets, and summarize them in one or two sentences to present a clear image of the news. 
+    
+    Args:
+        topic: "top" or "tech", if "top", use WORLD_FEEDS, if "tech", use TECH_FEEDS
+    """
     report = ""
-    for outlet, feed_url in WORLD_FEEDS.items():
+    if topic == "tech":
+        feeds = TECH_FEEDS
+    else:
+        feeds = WORLD_FEEDS
+    for outlet, feed_url in feeds.items():
         try:
             page = requests.get(feed_url, timeout=5)
             stories = feedparser.parse(page.content).entries[:5]  # Get the first 5 stories
@@ -55,11 +90,17 @@ def get_news(topic: str = "top stories") -> str:
     print(report)
     return report or "Couldn't reach any news outlet but world is not ending today"
 
+def get_deadlines() -> str:
+    """Get the user's assignments from their university portal. Only use when user asks about assignments."""
+    # Implement your assignment fetching logic here
+    return "no assignment yet."
 
-def get_paper(query: str) -> str:
-    """Get a summary of a research paper based on a query."""
-    # Implement your paper fetching logic here
-    return "no papers found"
+def morning_debrief() -> str:
+    """Get a summary of the day's weather, news, and assignments. Only use when user asks for a morning briefing."""
+    weather = get_weather()
+    news = get_news()
+    deadlines = get_deadlines()
+    return f"Morning Briefing:\nWeather: {weather}\nNews: {news}\nDeadlines: {deadlines}"
 
 AGENT = "huihui_ai/qwen3.5-abliterated:9b"
 
@@ -72,15 +113,14 @@ something, say "I don't know". Aviod using astridisks or anything hard to read o
 
 TOOLS = {
     "get_weather": get_weather,
-    "get_news": get_news,
-    "get_paper": get_paper
+    "get_news": get_news
 }
 
 def ask(messages, command):
     messages.append({"role": "user", "content": command})
     print("Pondering")
     
-    reply = ollama.chat(model=AGENT, messages=messages, tools = [get_weather, get_news, get_paper], think=False)
+    reply = ollama.chat(model=AGENT, messages=messages, tools = [get_weather, get_news], think=False)
     
     if reply.message.tool_calls:
         messages.append(reply.message)                    # keep its request

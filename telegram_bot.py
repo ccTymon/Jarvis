@@ -34,3 +34,4 @@ while True:
             histories[chat_id] = [{"role": "system", "content": SYSTEM}]
         reply_text = f"{ask(histories[chat_id], message_text)}"
         requests.post(f"{API}/sendMessage", data={"chat_id": chat_id, "text": reply_text})
+           
